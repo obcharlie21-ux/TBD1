@@ -1420,40 +1420,72 @@ function initFinalStars() {
 
 
 /* ════════════════════════════════════════════════════════════════
-   WEB AUDIO — soft piano birthday melody
+   WEB AUDIO — Gentle music-box Happy Birthday
 ════════════════════════════════════════════════════════════════ */
-let audioCtx  = null;
+let audioCtx     = null;
 let musicPlaying = false;
+let reverbNode   = null;
 
-// Happy Birthday melody: [frequency Hz, duration s, gap s]
+// Happy Birthday — warm music-box style, [freq Hz, dur s, gap s]
 const MELODY = [
-  [392,.28,.04],[392,.14,.04],[440,.38,.04],[392,.38,.04],[523,.38,.04],[493,.72,.22],
-  [392,.28,.04],[392,.14,.04],[440,.38,.04],[392,.38,.04],[587,.38,.04],[523,.72,.22],
-  [392,.28,.04],[392,.14,.04],[784,.38,.04],[659,.38,.04],[523,.38,.04],[494,.38,.04],[440,.72,.22],
-  [698,.28,.04],[698,.14,.04],[659,.38,.04],[523,.38,.04],[587,.38,.04],[523,.95,.4]
+  // "Hap-py birth-day to you"
+  [392,.32,.06],[392,.16,.06],[440,.42,.06],[392,.42,.06],[523,.42,.06],[494,.85,.25],
+  // "Hap-py birth-day to you"
+  [392,.32,.06],[392,.16,.06],[440,.42,.06],[392,.42,.06],[587,.42,.06],[523,.85,.25],
+  // "Hap-py birth-day dear To-ny"
+  [392,.32,.06],[392,.16,.06],[784,.42,.06],[659,.42,.06],[523,.42,.06],[494,.42,.06],[440,.85,.25],
+  // "Hap-py birth-day to you"
+  [699,.32,.06],[699,.16,.06],[659,.42,.06],[523,.42,.06],[587,.42,.06],[523,1.1,.5]
 ];
 
+/* Warm reverb impulse for depth */
+function makeReverb(ctx) {
+  const len = ctx.sampleRate * 1.8;
+  const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let i = 0; i < len; i++)
+      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.5);
+  }
+  const conv = ctx.createConvolver();
+  conv.buffer = buf;
+  return conv;
+}
+
 function playNote(freq, start, dur) {
+  // Main tone: triangle = warm/mellow (like music box)
   const osc  = audioCtx.createOscillator();
-  const osc2 = audioCtx.createOscillator();
-  const g1   = audioCtx.createGain();
-  const g2   = audioCtx.createGain();
+  const gain = audioCtx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.value = freq;
 
-  osc.connect(g1);  g1.connect(audioCtx.destination);
-  osc2.connect(g2); g2.connect(audioCtx.destination);
-  osc.type  = 'sine'; osc.frequency.value  = freq;
-  osc2.type = 'sine'; osc2.frequency.value = freq * 2;
+  // Soft harmony a minor-third up for fullness
+  const osc2  = audioCtx.createOscillator();
+  const gain2 = audioCtx.createGain();
+  osc2.type = 'sine';
+  osc2.frequency.value = freq * 1.26;
 
-  g1.gain.setValueAtTime(0, start);
-  g1.gain.linearRampToValueAtTime(.07, start + .05);
-  g1.gain.exponentialRampToValueAtTime(.001, start + dur);
+  // Gentle attack + smooth release
+  gain.gain.setValueAtTime(0, start);
+  gain.gain.linearRampToValueAtTime(.08, start + .045);
+  gain.gain.exponentialRampToValueAtTime(.001, start + dur);
 
-  g2.gain.setValueAtTime(0, start);
-  g2.gain.linearRampToValueAtTime(.018, start + .05);
-  g2.gain.exponentialRampToValueAtTime(.001, start + dur);
+  gain2.gain.setValueAtTime(0, start);
+  gain2.gain.linearRampToValueAtTime(.02, start + .045);
+  gain2.gain.exponentialRampToValueAtTime(.001, start + dur);
 
-  osc.start(start);  osc.stop(start + dur);
-  osc2.start(start); osc2.stop(start + dur);
+  osc.connect(gain);   gain.connect(audioCtx.destination);
+  osc2.connect(gain2); gain2.connect(audioCtx.destination);
+
+  // Wet reverb
+  if (reverbNode) {
+    const wet = audioCtx.createGain();
+    wet.gain.value = .25;
+    osc.connect(wet); wet.connect(reverbNode);
+  }
+
+  osc.start(start);  osc.stop(start + dur + .18);
+  osc2.start(start); osc2.stop(start + dur + .18);
 }
 
 function scheduleMelody(startT) {
@@ -1468,11 +1500,17 @@ function startMusic() {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   if (audioCtx.state === 'suspended') audioCtx.resume();
 
-  const dur = MELODY.reduce((s,[,d,g]) => s + d + g, 0) * 1000 + 700;
+  // Create reverb once
+  if (!reverbNode) {
+    reverbNode = makeReverb(audioCtx);
+    reverbNode.connect(audioCtx.destination);
+  }
+
+  const melodyDur = MELODY.reduce((s,[,d,g]) => s + d + g, 0) * 1000 + 1400;
   function loop() {
     if (!musicPlaying) return;
     scheduleMelody(audioCtx.currentTime + .3);
-    setTimeout(loop, dur);
+    setTimeout(loop, melodyDur);
   }
   loop();
 }
